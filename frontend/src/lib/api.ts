@@ -212,8 +212,6 @@ export const editTaskMutationFn = async ({
   taskId,
   data,
 }: UpdateByIdPayloadType): Promise<TaskResponseType> => {
-  console.log('api runignignigjijgijgn');
-
   const response = await API.put(
     `/task/${taskId}/projects/${projectId}/workspace/${workspaceId}/update`,
     data

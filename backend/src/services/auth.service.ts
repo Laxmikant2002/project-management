@@ -23,7 +23,6 @@ export const loginOrCreateAccountService = async (data: {
   const session = await mongoose.startSession(); // Start a new MongoDB session
   try {
     session.startTransaction(); // Begin a transaction
-    console.log('Started Session....'); // Log session start
 
     let user = await UserModel.findOne({ email }).session(session); // Check if a user with the given email exists
 
@@ -68,7 +67,6 @@ export const loginOrCreateAccountService = async (data: {
     }
     await session.commitTransaction(); // Commit the transaction
     session.endSession(); // End the session
-    console.log('End session...'); // Log session end
     return { user }; // Return the user object
   } catch (error) {
     await session.abortTransaction(); // Abort the transaction in case of an error

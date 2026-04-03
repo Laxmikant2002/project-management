@@ -87,7 +87,7 @@ export default function EditTaskForm(props: {
 
   // // Workspace Memebers
   const membersOptions = members?.map((member) => {
-    const name = member.userId?.name || 'Unknow';
+    const name = member.userId?.name || 'Unknown';
     const initials = getAvatarFallbackText(name);
     const avatarColor = getAvatarColor(name);
     return {
@@ -122,7 +122,7 @@ export default function EditTaskForm(props: {
       message: 'AssignedTo is required',
     }),
     dueDate: z.date({
-      required_error: 'A date of birth is required.',
+      required_error: 'Due date is required.',
     }),
   });
 
@@ -151,13 +151,13 @@ export default function EditTaskForm(props: {
       form.setValue('assignedTo', taskData.task.assignedTo?._id || '');
       form.setValue('dueDate', new Date(taskData.task.dueDate));
     }
-  }, [form, JSON.stringify(taskData)]);
+  }, [form, taskData, projectId]);
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     if (isLoading) return;
     const payload = {
       workspaceId,
-      projectId: projectId,
+      projectId: values.projectId,
       taskId,
       data: {
         ...values,
@@ -168,14 +168,14 @@ export default function EditTaskForm(props: {
     mutate(payload, {
       onSuccess: () => {
         queryClient.invalidateQueries({
-          queryKey: ['project-analytics', projectId],
+          queryKey: ['project-analytics', values.projectId],
         });
         queryClient.invalidateQueries({
           queryKey: ['all-tasks', workspaceId],
         });
         toast({
           title: 'Success',
-          description: 'Task created successfully',
+          description: 'Task updated successfully',
           variant: 'success',
         });
         onClose();
@@ -189,10 +189,6 @@ export default function EditTaskForm(props: {
       },
     });
   };
-
-  useEffect(() => {
-    console.log(form.getValues(), 'Form errors:', form.formState.errors);
-  }, [form.formState.errors]);
 
   return (
     <div className="w-full h-auto max-w-full">

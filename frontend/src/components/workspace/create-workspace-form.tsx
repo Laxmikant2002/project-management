@@ -75,11 +75,11 @@ export default function CreateWorkspaceForm({ onClose }: { onClose: () => void }
            text-center sm:text-left"
           >
             Let's build a Workspace
-          </h1>
-          <p className="text-muted-foreground text-lg leading-tight">
-            Boost your productivity by making it easier for everyone to access projects in
-            one location.
-          </p>
+            <div
+              className="rounded-r-lg w-full hidden lg:block
+            bg-[url('/images/project-management.png')] bg-cover bg-center h-full
+            "
+            />
         </div>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>

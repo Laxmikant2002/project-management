@@ -104,19 +104,20 @@ export const loginController = asyncHandler(
 
 // User logout controller
 export const logOutController = asyncHandler(async (req: Request, res: Response) => {
-  // Log the user out and handle any errors during the process
-  req.logout((err) => {
-    if (err) {
-      console.error('Logout error: ', err); // Log the error to the console
-      return res.status(HTTPSTATUS.INTERNAL_SERVER_ERROR).json({
-        message: 'Logout failed',
-        error: 'Failed to logout',
+  // In JWT-only mode there is no server-side session to destroy.
+  // If session middleware is enabled in the future, logout the session safely.
+  if (req.session && typeof req.logout === 'function') {
+    await new Promise<void>((resolve, reject) => {
+      req.logout((err) => {
+        if (err) {
+          return reject(err);
+        }
+        return resolve();
       });
-    }
-  });
+    });
 
-  // Clear the session data to fully log out the user
-  req.session = null;
+    req.session = null;
+  }
 
   // Send a success response confirming logout
   return res.status(HTTPSTATUS.OK).json({

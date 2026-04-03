@@ -1,15 +1,15 @@
 // Import environment variables from .env file
 import 'dotenv/config';
 // Import express and related types for building the server
-import express, { NextFunction, Request, Response } from 'express';
+import express, { Request, Response } from 'express';
 // Import CORS middleware for handling cross-origin requests
 import cors from 'cors';
-// Import session middleware for managing user sessions
-import session from 'cookie-session';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 // Import application configuration
 import { config } from './config/app.config';
 // Import database connection function
-import connectDatabase from './config/database.config';
+import connectDatabase, { isDatabaseReady } from './config/database.config';
 // Import custom error handler middleware
 import { errorHandler } from './middlewares/errorHandler.middleware';
 // Import HTTP status codes
@@ -20,16 +20,10 @@ import { asyncHandler } from './middlewares/asyncHandler.middleware';
 import './config/passport.config';
 // Import Passport.js for authentication
 import passport from 'passport';
-// Import custom error class for handling application-specific errors
-import { BadRequestException } from './utils/appError';
-// Import error code enumeration
-import { ErrorCodeEnum } from './enums/error-code.enum';
 // Import authentication routes
 import authRoutes from './routes/auth.route';
 // Import user-related routes
 import userRoutes from './routes/user.routes';
-// Import middleware to check if the user is authenticated
-import isAuthenticated from './middlewares/isAuthenticated.middleware';
 // Import workspace-related routes
 import workspaceRoutes from './routes/workspace.route';
 // Import member-related routes
@@ -39,16 +33,39 @@ import projectRoutes from './routes/project.routes';
 // Import task-related routes
 import taskRoutes from './routes/task.route';
 import { passportAuthenticationJWT } from './config/passport.config';
+import mongoose from 'mongoose';
+import requestLogger from './middlewares/requestLogger.middleware';
+import { logger } from './utils/logger';
+import appointmentRoutes from './routes/appointment.route';
 
 // Initialize the Express application
 const app = express();
 // Define the base path for API routes
 const BASE_PATH = config.BASE_PATH;
 
+// Reverse proxies (Nginx/Load Balancer) must be trusted for secure cookies/IP rate limiting.
+if (config.TRUST_PROXY) {
+  app.set('trust proxy', 1);
+}
+
+app.disable('x-powered-by');
+
+app.use(helmet());
+app.use(requestLogger);
+
+const apiRateLimiter = rateLimit({
+  windowMs: config.RATE_LIMIT_WINDOW_MS,
+  max: config.RATE_LIMIT_MAX_REQUESTS,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use(BASE_PATH, apiRateLimiter);
+
 // Middleware to parse incoming JSON requests
-app.use(express.json());
+app.use(express.json({ limit: config.REQUEST_BODY_LIMIT }));
 // Middleware to parse URL-encoded data
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: config.REQUEST_BODY_LIMIT }));
 // Middleware to configure session management
 // app.use( <--
 //   session({
@@ -69,7 +86,7 @@ app.use(passport.initialize());
 // Enable CORS with specific configuration
 app.use(
   cors({
-    origin: config.FRONTEND_ORIGIN, // Allow requests from the frontend origin
+    origin: config.FRONTEND_ORIGINS, // Allow requests from approved frontend origins
     credentials: true, // Allow credentials (cookies, authorization headers, etc.)
   })
 );
@@ -77,17 +94,61 @@ app.use(
 // Define a test route for the root path
 app.get(
   '/',
-  asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    res.send('working...');
-    // Throw a custom bad request error
-    throw new BadRequestException(
-      'This is a bad request',
-      ErrorCodeEnum.AUTH_INVALID_TOKEN
-    );
-    // Send a success response (this line is unreachable due to the error above)
+  asyncHandler(async (req: Request, res: Response) => {
     return res.status(HTTPSTATUS.OK).json({ message: 'Backend Running' });
   })
 );
+
+app.get(
+  '/livez',
+  asyncHandler(async (req: Request, res: Response) => {
+    return res.status(HTTPSTATUS.OK).json({ status: 'ok' });
+  })
+);
+
+app.get(
+  `${BASE_PATH}/livez`,
+  asyncHandler(async (req: Request, res: Response) => {
+    return res.status(HTTPSTATUS.OK).json({ status: 'ok' });
+  })
+);
+
+app.get(
+  '/readyz',
+  asyncHandler(async (req: Request, res: Response) => {
+    const dbReady = await isDatabaseReady();
+
+    return res.status(dbReady ? HTTPSTATUS.OK : HTTPSTATUS.SERVICE_UNAVAILABLE).json({
+      status: dbReady ? 'ready' : 'not_ready',
+      checks: {
+        database: dbReady ? 'up' : 'down',
+      },
+    });
+  })
+);
+
+app.get(
+  `${BASE_PATH}/readyz`,
+  asyncHandler(async (req: Request, res: Response) => {
+    const dbReady = await isDatabaseReady();
+
+    return res.status(dbReady ? HTTPSTATUS.OK : HTTPSTATUS.SERVICE_UNAVAILABLE).json({
+      status: dbReady ? 'ready' : 'not_ready',
+      checks: {
+        database: dbReady ? 'up' : 'down',
+      },
+    });
+  })
+);
+
+// Backward-compatible health aliases.
+app.get('/health', (req: Request, res: Response) => {
+  return res.redirect(HTTPSTATUS.MOVED_PERMANENTLY, '/livez');
+});
+
+app.get(`${BASE_PATH}/health`, (req: Request, res: Response) => {
+  return res.redirect(HTTPSTATUS.MOVED_PERMANENTLY, `${BASE_PATH}/livez`);
+});
 
 //passport session
 // Mount authentication routes at /auth
@@ -116,13 +177,50 @@ app.use(`${BASE_PATH}/member`, passportAuthenticationJWT, memberRoutes);
 app.use(`${BASE_PATH}/project`, passportAuthenticationJWT, projectRoutes);
 // Mount task-related routes at /task, protected by authentication middleware
 app.use(`${BASE_PATH}/task`, passportAuthenticationJWT, taskRoutes);
+// Mount appointment-related routes at /appointment, protected by authentication middleware
+app.use(`${BASE_PATH}/appointment`, passportAuthenticationJWT, appointmentRoutes);
 
 // Use the custom error handler middleware for handling errors
 app.use(errorHandler);
 
-// Start the server and connect to the database
-app.listen(config.PORT, async () => {
-  console.log(`Server listening on port ${config.PORT} in ${config.NODE_ENV} mode`);
-  await connectDatabase(); // Connect to the database
+const startServer = async () => {
+  await connectDatabase();
+
+  const server = app.listen(config.PORT, () => {
+    logger.info(
+      { port: config.PORT, env: config.NODE_ENV },
+      'Server listening'
+    );
+  });
+
+  const shutdown = async (signal: string) => {
+    logger.info({ signal }, 'Shutdown signal received');
+
+    server.close(async () => {
+      try {
+        await mongoose.connection.close();
+        logger.info('Mongo connection closed');
+      } finally {
+        process.exit(0);
+      }
+    });
+
+    setTimeout(() => {
+      process.exit(1);
+    }, 10000);
+  };
+
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+};
+
+void startServer().catch((error) => {
+  logger.error({ err: error }, 'Failed to start server');
+  process.exit(1);
 });
 

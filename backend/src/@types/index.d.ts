@@ -1,6 +1,7 @@
 // Import the UserDocument interface from the user model.
 // This interface typically contains the shape of a user document in your database.
 import { UserDocument } from '../models/user.model';
+import { Logger } from 'pino';
 declare global {
   namespace Express {
     // Extending the Express User interface to include custom properties from UserDocument.
@@ -12,6 +13,8 @@ declare global {
     }
     interface Request {
       jwt?: string;
+      id?: string;
+      log?: Logger;
     }
   }
 }

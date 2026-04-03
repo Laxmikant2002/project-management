@@ -28,8 +28,6 @@ passport.use(
       try {
         // Extract user information from the profile object returned by Google
         const { email, sub: googleId, picture } = profile._json;
-        console.log(profile, 'profile'); // Debug: Log the full profile object
-        console.log(googleId, 'googleId'); // Debug: Log the Google ID
 
         // Handle missing Google ID case
         if (!googleId) {
