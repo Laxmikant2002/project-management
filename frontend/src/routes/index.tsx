@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Route, Routes, HashRouter } from 'react-router-dom';
 import ProtectedRoute from './protected.route';
 import AuthRoute from './auth.route';
@@ -13,32 +14,34 @@ import NotFound from '@/page/errors/NotFound';
 function AppRoutes() {
   return (
     <HashRouter>
-      <Routes>
-        <Route element={<BaseLayout />}>
-          {baseRoutePaths.map((route) => (
-            <Route key={route.path} path={route.path} element={route.element} />
-          ))}
-        </Route>
-
-        <Route path="/" element={<AuthRoute />}>
+      <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading...</div>}>
+        <Routes>
           <Route element={<BaseLayout />}>
-            {authenticationRoutePaths.map((route) => (
+            {baseRoutePaths.map((route) => (
               <Route key={route.path} path={route.path} element={route.element} />
             ))}
           </Route>
-        </Route>
 
-        {/* Protected Route */}
-        <Route path="/" element={<ProtectedRoute />}>
-          <Route element={<AppLayout />}>
-            {protectedRoutePaths.map((route) => (
-              <Route key={route.path} path={route.path} element={route.element} />
-            ))}
+          <Route path="/" element={<AuthRoute />}>
+            <Route element={<BaseLayout />}>
+              {authenticationRoutePaths.map((route) => (
+                <Route key={route.path} path={route.path} element={route.element} />
+              ))}
+            </Route>
           </Route>
-        </Route>
-        {/* Catch-all for undefined routes */}
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+
+          {/* Protected Route */}
+          <Route path="/" element={<ProtectedRoute />}>
+            <Route element={<AppLayout />}>
+              {protectedRoutePaths.map((route) => (
+                <Route key={route.path} path={route.path} element={route.element} />
+              ))}
+            </Route>
+          </Route>
+          {/* Catch-all for undefined routes */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
     </HashRouter>
   );
 }

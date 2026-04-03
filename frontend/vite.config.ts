@@ -6,6 +6,7 @@ export default defineConfig({
   base: '/project-management/',
   plugins: [react()],
   build: {
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
         manualChunks: {

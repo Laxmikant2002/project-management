@@ -75,11 +75,7 @@ export default function CreateWorkspaceForm({ onClose }: { onClose: () => void }
            text-center sm:text-left"
           >
             Let's build a Workspace
-            <div
-              className="rounded-r-lg w-full hidden lg:block
-            bg-[url('/images/project-management.png')] bg-cover bg-center h-full
-            "
-            />
+          </h1>
         </div>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -142,7 +138,7 @@ export default function CreateWorkspaceForm({ onClose }: { onClose: () => void }
       </div>
       <div
         className="relative flex-1 shrink-0 hidden bg-muted md:block
-      bg-[url('/images/workspace.jpg')] bg-cover bg-center h-full
+      bg-[url('/images/project-management.png')] bg-cover bg-center h-full
       "
       />
     </main>
